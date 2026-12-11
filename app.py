@@ -17,6 +17,7 @@ def parser():
     commands = root.add_subparsers(dest="action", required=True)
     commands.add_parser("seed", help="Install demo records without resetting existing state")
     commands.add_parser("demo", help="Replay the business example in a temporary database")
+    commands.add_parser("factory-demo", help="Replay the 甲/乙/丙 factory-discrimination scenario")
     commands.add_parser("api", help="Serve the authenticated HTTP API")
     commands.add_parser("gateway", help="Forward HTTP traffic to the API container")
     call = commands.add_parser("call", help="Invoke a business command on the local database")
@@ -34,9 +35,11 @@ def parser():
 
 def seed(path):
     module = import_module("domain.seed")
+    scenario = import_module("domain.factory_scenario")
     with storage.transaction(path) as conn:
         result = module.seed(conn)
-    return {"status": "seeded", "result": result}
+        factory_result = scenario.install(conn)
+    return {"status": "seeded", "result": result, "factory_scenario": factory_result}
 
 
 def demo():
@@ -46,6 +49,14 @@ def demo():
         seed(path)
         with storage.transaction(path) as conn:
             return module.demo(conn)
+
+
+def factory_demo():
+    scenario = import_module("domain.factory_scenario")
+    with TemporaryDirectory(prefix="factory-replay-") as directory:
+        path = Path(directory) / "factory.sqlite3"
+        with storage.transaction(path) as conn:
+            return scenario.replay(conn)
 
 
 def main(argv=None):
@@ -60,6 +71,8 @@ def main(argv=None):
             outcome = seed(args.database)
         elif args.action == "demo":
             outcome = demo()
+        elif args.action == "factory-demo":
+            outcome = factory_demo()
         elif args.action == "health":
             return 0 if services.healthy(args.service) else 1
         elif args.action == "monitor":
